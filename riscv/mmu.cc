@@ -314,7 +314,9 @@ void mmu_t::load_slow_path_intrapage(reg_t len, uint8_t* bytes, mem_access_info_
 {
   reg_t vaddr = access_info.vaddr;
   auto [tlb_hit, host_addr, paddr] = access_tlb(tlb_load, vaddr, TLB_FLAGS);
-  bool special = access_info.flags.is_special_access() && !access_info.flags.lr;
+  // An LR may hit an entry refilled by a load, unless JITDomain checks it for W too
+  bool lr_tlb = access_info.flags.lr && !proc->extension_enabled(EXT_XJITDOMAIN);
+  bool special = access_info.flags.is_special_access() && !lr_tlb;
   if (!tlb_hit || special) {
     paddr = translate(access_info, len);
     host_addr = (uintptr_t)sim->addr_to_mem(paddr);
