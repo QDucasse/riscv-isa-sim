@@ -12,6 +12,8 @@
 #define CSR_DTARGET 0x5c4
 #define CSR_DGATE 0x5c5
 #define CSR_DSP 0x5c6
+#define CSR_DSPBASE 0x5c7
+#define CSR_UDSP 0x8c6
 #define CSR_DCAUSE 0xdc0
 #define CSR_DMPCFG0 0x7c3
 #define CSR_DMPCFG1 0x7c4
@@ -53,6 +55,8 @@
 #define DCAUSE_LPAD 1
 #define DCAUSE_DRS 2
 #define DCAUSE_GATE 3
+#define DCAUSE_DSP 4
+#define DCAUSE_DSPRANGE 5
 
 // domcall/domlpad immediate: dom in imm[11:9], label in imm[8:0]
 #define DOMINSN_DOM(bits) (((bits) >> 29) & 0x7)
@@ -115,6 +119,8 @@ DECLARE_CSR(drights2, CSR_DRIGHTS2)
 DECLARE_CSR(dtarget, CSR_DTARGET)
 DECLARE_CSR(dgate, CSR_DGATE)
 DECLARE_CSR(dsp, CSR_DSP)
+DECLARE_CSR(dspbase, CSR_DSPBASE)
+DECLARE_CSR(udsp, CSR_UDSP)
 DECLARE_CSR(dcause, CSR_DCAUSE)
 DECLARE_CSR(dmpcfg0, CSR_DMPCFG0)
 DECLARE_CSR(dmpcfg1, CSR_DMPCFG1)

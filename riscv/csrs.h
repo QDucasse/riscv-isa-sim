@@ -1165,6 +1165,19 @@ class curdom_csr_t: public csr_t {
   bool unlogged_write(const reg_t val) noexcept override;
 };
 
+// JITDomain: udsp (U RW), an alias of dsp that only DOM0 may access and whose
+// writes may only move dsp up, to at most dspbase
+class udsp_csr_t: public csr_t {
+ public:
+  udsp_csr_t(processor_t* const proc, const reg_t addr, csr_t_p dsp);
+  void verify_permissions(insn_t insn, bool write) const override;
+  reg_t read() const noexcept override;
+ protected:
+  bool unlogged_write(const reg_t val) noexcept override;
+ private:
+  csr_t_p dsp;
+};
+
 // JITDomain: dmpcfg0/1, a {L, k} nibble per PMP entry, 16 entries per CSR
 class dmpcfg_csr_t: public csr_t {
  public:

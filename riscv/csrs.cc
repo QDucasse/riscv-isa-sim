@@ -2691,6 +2691,52 @@ bool curdom_csr_t::unlogged_write(const reg_t UNUSED val) noexcept {
   return false;
 }
 
+udsp_csr_t::udsp_csr_t(processor_t* const proc, const reg_t addr, csr_t_p dsp):
+  csr_t(proc, addr),
+  dsp(dsp) {
+}
+
+// Every check happens here, before the CSR instruction writes anything, so a
+// faulting instruction changes neither dsp nor rd. Debug mode skips them all.
+void udsp_csr_t::verify_permissions(insn_t insn, bool write) const {
+  csr_t::verify_permissions(insn, write);
+  if (state->debug_mode)
+    return;
+  if (!get_field(state->dstatus->read(), DSTATUS_EN))
+    throw trap_illegal_instruction(insn.bits());
+  if (state->curdom != 0) {
+    state->dcause->write(DCAUSE_DSP);
+    throw trap_domain_cfi(state->pc);
+  }
+  if (!write)
+    return;
+  // The value the instruction would write: funct3 bit 2 selects the
+  // immediate forms, bits 1:0 select csrrw/csrrs/csrrc
+  const reg_t cur = dsp->read();
+  const reg_t src = (insn.funct3() & 4) ? insn.rs1() : state->XPR[insn.rs1()];
+  reg_t val;
+  switch (insn.funct3() & 3) {
+    case 1: val = src; break;
+    case 2: val = cur | src; break;
+    default: val = cur & ~src; break;
+  }
+  val = zext(val, proc->get_xlen());
+  if (val < cur || val > state->dspbase->read()) {
+    state->dcause->write(DCAUSE_DSPRANGE);
+    throw trap_domain_cfi(state->pc);
+  }
+}
+
+reg_t udsp_csr_t::read() const noexcept {
+  return dsp->read();
+}
+
+// Logged as a write to dsp, the register that changes
+bool udsp_csr_t::unlogged_write(const reg_t val) noexcept {
+  dsp->write(val);
+  return false;
+}
+
 dmpcfg_csr_t::dmpcfg_csr_t(processor_t* const proc, const reg_t addr):
   csr_t(proc, addr) {
 }

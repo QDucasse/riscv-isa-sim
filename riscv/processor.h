@@ -235,6 +235,7 @@ struct state_t
   csr_t_p dtarget;
   csr_t_p dgate;
   csr_t_p dsp;
+  csr_t_p dspbase;
   csr_t_p dcause;
 
   bool critical_error;
