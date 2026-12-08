@@ -478,6 +478,8 @@ private:
   bool svukte_fault(reg_t addr, mem_access_info_t access_info);
   reg_t translate(mem_access_info_t access_info, reg_t len);
   void dom_check(const mem_access_info_t& access_info, reg_t paddr, reg_t len, std::optional<reg_t> pte_key);
+  void dom_align_check(const mem_access_info_t& access_info);
+  bool dom_align_possible();
 
   reg_t pte_load(reg_t pte_paddr, reg_t addr, bool virt, access_type trap_type, size_t ptesize) {
     if (ptesize == 4)

@@ -130,6 +130,7 @@ void mmu_t::dom_check(const mem_access_info_t& access_info, reg_t paddr, reg_t l
   const xlate_flags_t flags = access_info.flags;
   const bool drs_page = key == get_field(dstatus, DSTATUS_DRSKEY);
   auto fault = [&]() {
+    proc->state.dcause->write(DCAUSE_RIGHTS);
     throw trap_domain_access_fault(access_info.effective_virt, access_info.transformed_vaddr, 0, 0);
   };
 
@@ -170,6 +171,36 @@ void mmu_t::dom_check(const mem_access_info_t& access_info, reg_t paddr, reg_t l
   }
   if ((rights & need) != need)
     fault();
+}
+
+// JITDomain alignment check of a misaligned data access, before translation:
+// with e != 0, in U mode or in S mode with SCHK, a domain access fault (ALIGN)
+// instead of address-misaligned, even where misaligned accesses are supported
+void mmu_t::dom_align_check(const mem_access_info_t& access_info)
+{
+  if (!dom_align_possible() || proc->state.debug_mode || access_info.flags.dom_drs)
+    return;
+
+  const state_t& state = proc->state;
+  const reg_t mode = access_info.effective_priv;
+  if (!(mode == PRV_U || (mode == PRV_S && (state.dstatus->read() & DSTATUS_SCHK))))
+    return;
+
+  reg_t e = state.curdom;
+  if (access_info.flags.dom_typed)
+    e = (state.dtarget->read() >> (3 * state.curdom)) & 7;
+  if (e == 0)
+    return;
+
+  proc->state.dcause->write(DCAUSE_ALIGN);
+  throw trap_domain_access_fault(access_info.effective_virt, access_info.transformed_vaddr, 0, 0);
+}
+
+// Whether a misaligned access may be subject to dom_align_check, so that the
+// fast paths leave it to the slow ones
+bool mmu_t::dom_align_possible()
+{
+  return proc && proc->extension_enabled(EXT_XJITDOMAIN) && (proc->state.dstatus->read() & DSTATUS_EN);
 }
 
 inline mmu_t::insn_parcel_t mmu_t::perform_intrapage_fetch(reg_t vaddr, uintptr_t host_addr, reg_t paddr)
@@ -349,7 +380,7 @@ void mmu_t::load_slow_path(reg_t original_addr, std::size_t len,
     bool intrapage = (original_addr % PGSIZE) + len <= PGSIZE;
     bool aligned = (original_addr & (len - 1)) == 0;
 
-    if (likely(tlb_hit && (aligned || (intrapage && is_misaligned_enabled())))) {
+    if (likely(tlb_hit && (aligned || (intrapage && is_misaligned_enabled() && !dom_align_possible())))) {
       return perform_intrapage_load(original_addr, host_addr, paddr, len, bytes, xlate_flags);
     }
   }
@@ -367,6 +398,7 @@ void mmu_t::load_slow_path(reg_t original_addr, std::size_t len,
   if ((transformed_addr & (len - 1)) == 0) {
     load_slow_path_intrapage(len, bytes, access_info);
   } else {
+    dom_align_check(access_info);
     if (!is_misaligned_enabled())
       throw trap_load_address_misaligned(access_info.effective_virt, transformed_addr, 0, 0);
 
@@ -438,7 +470,7 @@ void mmu_t::store_slow_path(reg_t original_addr, std::size_t len,
     auto [tlb_hit, host_addr, paddr] = access_tlb(tlb_store, original_addr, TLB_FLAGS & ~TLB_CHECK_TRIGGERS);
     bool intrapage = (original_addr % PGSIZE) + len <= PGSIZE;
     bool aligned = (original_addr & (len - 1)) == 0;
-    bool misaligned_ok = intrapage && is_misaligned_enabled();
+    bool misaligned_ok = intrapage && is_misaligned_enabled() && !dom_align_possible();
 
     if (likely(tlb_hit && (aligned || misaligned_ok))) {
       if (actually_store)
@@ -464,6 +496,7 @@ void mmu_t::store_slow_path(reg_t original_addr, std::size_t len,
     throw trap_store_access_fault(access_info.effective_virt, transformed_addr, 0, 0);
 
   if (transformed_addr & (len - 1)) {
+    dom_align_check(access_info);
     if (!is_misaligned_enabled())
       throw trap_store_address_misaligned(access_info.effective_virt, transformed_addr, 0, 0);
 

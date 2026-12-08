@@ -52,6 +52,9 @@
 #define DMPCFG_K 0x7
 #define DMPCFG_L 0x8
 
+// dcause subcodes: cause 24 (domain access fault), then cause 25 (domain CFI fault)
+#define DCAUSE_RIGHTS 0
+#define DCAUSE_ALIGN 6
 #define DCAUSE_LPAD 1
 #define DCAUSE_DRS 2
 #define DCAUSE_GATE 3
