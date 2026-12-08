@@ -133,20 +133,22 @@ void mmu_t::dom_check(const mem_access_info_t& access_info, reg_t paddr, reg_t l
     throw trap_domain_access_fault(access_info.effective_virt, access_info.transformed_vaddr, 0, 0);
   };
 
-  // Implicit DRS accesses must hit DRS pages; nothing else may touch them from U mode
+  // Implicit DRS accesses must hit DRS pages
   if (flags.dom_drs) {
     if (!drs_page)
       fault();
     return;
   }
-  if (drs_page && mode == PRV_U)
-    fault();
 
   const bool checked = mode == PRV_U
                     || (mode == PRV_S && (dstatus & DSTATUS_SCHK))
                     || (mode == PRV_M && pmp_locked);
   if (!checked)
     return;
+
+  // No checked access may touch DRS pages, whatever the rights
+  if (drs_page)
+    fault();
 
   reg_t e = state.curdom;
   if (access_info.type == FETCH && state.dpend.valid)
